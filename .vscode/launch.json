@@ -44,5 +44,33 @@
       "env": {},
       "cwd": "${workspaceFolder}"
     },
-  ]
+    {
+      "name": "beats init (kubernetes)",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/cmd",
+      "args": [
+        "init",
+        "--repo",
+        "/Users/admin/ws/golang/kubernetes"
+      ],
+      "env": {},
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "beats pr",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/cmd",
+      "args": [
+        "pr",
+        "--url",
+        "https://github.com/somak2kai/kubernetes/pull/2"
+      ],
+      "env": {},
+      "cwd": "${workspaceFolder}"
+    }
+  ],
 }

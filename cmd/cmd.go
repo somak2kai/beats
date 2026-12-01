@@ -70,6 +70,12 @@ func getPipeline() []stage {
 }
 
 func (b *Beats) run(repo string) error {
+	_, err := b.scan(repo)
+	return err
+}
+
+// scan runs the pipeline on repo and returns the resulting state.
+func (b *Beats) scan(repo string) (*State, error) {
 
 	s := &State{
 		RepositoryPath:    repo,
@@ -86,10 +92,10 @@ func (b *Beats) run(repo string) error {
 		}
 		if err := cmd.exec(s); err != nil {
 			slog.Error("stage halted...", slog.Any("error", err))
-			return err
+			return nil, err
 		}
 	}
-	return nil
+	return s, nil
 }
 
 // removes the BadgerDB directory for the repository, if exists, before the

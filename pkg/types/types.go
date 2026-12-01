@@ -173,6 +173,19 @@ type OrphanedFunction struct {
 	Candidates []ClusterCandidate
 }
 
+// ScanFunc is a function seen by a beats scan, with its clustering outcome.
+type ScanFunc struct {
+	Meta FunctionMeta
+	// closest cluster of an outlier, nil when the function is not an outlier.
+	Closest *ClusterCandidate
+	// shape hash of the cluster the function belongs to, empty when it joined none.
+	Cluster string
+	// went through clustering but joined no cluster. Outliers are orphans too.
+	Orphan bool
+}
+
+func (f ScanFunc) IsOutlier() bool { return f.Closest != nil }
+
 type Cluster struct {
 	// canonical string key of the token sequence
 	SeqKey string
