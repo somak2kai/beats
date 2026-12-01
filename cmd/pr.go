@@ -106,11 +106,11 @@ func reviewPr(prURL string) error {
 	// 4. find the changed functions and their outlier status on both branches.
 	findings := changedFuncs(lines, prState, targetState)
 	for _, f := range findings {
-		slog.Info("function changed in pr", slog.String("file", f.File), slog.String("func", f.Func), slog.Bool("in_main_scan", f.Main != nil))
+		slog.Info("function changed in pr", slog.String("file", f.File), slog.String("func", f.Func), slog.Bool("in_target_scan", f.Main != nil))
 	}
 
 	// 5. report.
-	printPrReport(repoName, number, findings)
+	printPrReport(repoName, number, pr.Base.Ref, findings)
 	return nil
 }
 
@@ -337,7 +337,7 @@ func overlaps(m *ds.FunctionMeta, lines map[int]bool) bool {
 	return false
 }
 
-func printPrReport(repo string, number int, findings []*prFinding) {
+func printPrReport(repo string, number int, target string, findings []*prFinding) {
 	fmt.Printf("beats pr report: %s#%d\n", repo, number)
 	fmt.Printf("changed functions: %d\n\n", len(findings))
 
@@ -352,11 +352,11 @@ func printPrReport(repo string, number int, findings []*prFinding) {
 		fmt.Println("green: no changed function is an outlier")
 		return
 	}
-	printFindings("new outliers (not an outlier on main, is one in this pr)", groups[statusNewOutlier])
-	printFindings("still outliers (outlier on main and in this pr)", groups[statusStillOutlier])
-	printFindings("fixed (outlier on main, joins a cluster in this pr)", groups[statusFixed])
-	printFindings("drifted further, likely not fixed (outlier on main; this pr moves it further from its closest cluster, so it no longer scores as an outlier)", groups[statusDrifted])
-	printFindings("unclustered (outlier on main, in this pr not clustered at all, e.g. too small)", groups[statusUnclustered])
+	printFindings(fmt.Sprintf("new outliers (not an outlier on %s, is one in this pr)", target), groups[statusNewOutlier])
+	printFindings(fmt.Sprintf("still outliers (outlier on %s and in this pr)", target), groups[statusStillOutlier])
+	printFindings(fmt.Sprintf("fixed (outlier on %s, joins a cluster in this pr)", target), groups[statusFixed])
+	printFindings(fmt.Sprintf("still an outlier, drifted further (reported as an outlier on %s; this pr does not resolve it)", target), groups[statusDrifted])
+	printFindings(fmt.Sprintf("unclustered (outlier on %s, in this pr not clustered at all, e.g. too small)", target), groups[statusUnclustered])
 }
 
 func printFindings(title string, findings []*prFinding) {
