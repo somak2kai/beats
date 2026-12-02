@@ -217,6 +217,12 @@ beats init --repo=/home/user/projects/myservice
 - For each exported and unexported function: token sequence, call targets, direct imports, file path, line number, package name
 - runs the clustering algorithm, and produces an HTML report at `<repo>/.beats/report.html`.
 
+**To Run Beats against a PR:**
+
+```bash
+beats pr --url=<github pr url eg https://github.com/somak2kai/kubernetes/pull/2>
+```
+
 ---
 
 Open the report:
