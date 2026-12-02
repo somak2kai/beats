@@ -1,0 +1,130 @@
+# Reusable PR watch, called by pr-watch-go.yml and pr-watch-java.yml.
+#
+# Finds PRs opened on the given public repos since this caller's previous run
+# (never more than 24h back), runs the latest released `beats pr --url` on each,
+# and writes the reports to the run summary.
+#
+# Notification: the job FAILS when any PR has new/still/drifted outliers or
+# beats itself fails, so GitHub's normal "workflow failed" email reaches you.
+# A clean day ends green and sends nothing. The email links to the run; the
+# full report is on the run's Summary page.
+#
+# No duplicates: the window is [previous completed run's start, this run's start),
+# counting both green and red runs, so windows never overlap.
+
+name: PR watch (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      repos:
+        description: newline-separated owner/repo list (public repos only)
+        required: true
+        type: string
+      caller:
+        description: caller workflow file name, used to find its previous run
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350 # GitHub's hard cap is 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOS: ${{ inputs.repos }}
+      CALLER: ${{ inputs.caller }}
+    steps:
+      # ── 1. Work out the time window ──────────────────────────────────
+      - name: Compute window
+        id: window
+        run: |
+          set -euo pipefail
+          now_start=$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --json createdAt -q .createdAt)
+          floor=$(date -u -d "$now_start - 24 hours" +%Y-%m-%dT%H:%M:%SZ)
+          # previous run of this caller that finished green or red (red = outliers found, still reviewed)
+          last=$(gh run list -R "$GITHUB_REPOSITORY" --workflow "$CALLER" --limit 20 \
+                   --json databaseId,createdAt,conclusion \
+                 | jq -r --argjson id "$GITHUB_RUN_ID" \
+                     '[.[] | select(.databaseId != $id and (.conclusion == "success" or .conclusion == "failure"))][0].createdAt // empty')
+          start=$floor
+          if [ -n "$last" ] && [[ "$last" > "$floor" ]]; then start=$last; fi
+          echo "start=$start" >> "$GITHUB_OUTPUT"
+          echo "end=$now_start" >> "$GITHUB_OUTPUT"
+          echo "window: [$start, $now_start)"
+
+      # ── 2. List PRs opened in the window ─────────────────────────────
+      - name: Find new PRs
+        id: prs
+        env:
+          START: ${{ steps.window.outputs.start }}
+          END: ${{ steps.window.outputs.end }}
+        run: |
+          set -euo pipefail
+          : > prs.txt
+          while read -r repo; do
+            repo="${repo%%#*}"; repo="${repo//[[:space:]]/}"   # allow "# owner/repo" to comment a line out
+            [ -z "$repo" ] && continue
+            gh pr list -R "$repo" --state open --limit 200 \
+              --search "created:>=${START%%T*}" --json url,createdAt \
+              | jq -r --arg s "$START" --arg e "$END" \
+                  '.[] | select(.createdAt >= $s and .createdAt < $e) | .url' >> prs.txt \
+              || echo "::warning::could not list PRs for $repo"
+          done <<< "$REPOS"
+          sort -u prs.txt -o prs.txt
+          echo "count=$(wc -l < prs.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          echo "PRs to review:"; cat prs.txt
+
+      # ── 3. Install the latest beats (pulls jbeats too) ───────────────
+      - name: Set up Homebrew
+        if: steps.prs.outputs.count != '0'
+        uses: Homebrew/actions/setup-homebrew@8f3d1ec8a696b3b9d9a6c3696b6c73033cab69e4
+
+      - name: Install beats
+        if: steps.prs.outputs.count != '0'
+        run: |
+          brew tap somak2kai/tap
+          brew trust somak2kai/tap
+          brew install beats
+          beats version || true
+
+      # ── 4. Run beats pr on each, report to the summary ───────────────
+      - name: Run beats pr
+        if: steps.prs.outputs.count != '0'
+        run: |
+          set -uo pipefail
+          flagged=0
+          {
+            echo "## beats PR watch"
+            echo "window: \`${{ steps.window.outputs.start }}\` → \`${{ steps.window.outputs.end }}\` · PRs: ${{ steps.prs.outputs.count }}"
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          while read -r url; do
+            status=ok
+            if timeout 20m beats pr --url "$url" > out.txt 2> err.txt; then
+              if grep -qE '^(new outliers|still outliers|still an outlier, drifted)' out.txt; then status=outliers; fi
+            else
+              status=failed
+              { echo "--- last log lines ---"; tail -n 20 err.txt; } >> out.txt
+            fi
+            case $status in
+              ok)       icon="🟢" ;;
+              outliers) icon="🔴"; flagged=$((flagged+1)); echo "::error title=beats outliers::$url" ;;
+              failed)   icon="⚠️"; flagged=$((flagged+1)); echo "::error title=beats pr failed::$url" ;;
+            esac
+            {
+              echo "### $icon $url"
+              echo '```'
+              cat out.txt
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "=== $url ($status)"; cat out.txt
+          done < prs.txt
+          if [ "$flagged" -gt 0 ]; then
+            echo "$flagged PR(s) need a look — see the run summary"
+            exit 1
+          fi
