@@ -144,6 +144,10 @@ func githubGet(apiURL, accept string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
+	// optional: an authenticated request gets a much higher github rate limit use if set up.
+	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)

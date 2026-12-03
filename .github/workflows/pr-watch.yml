@@ -25,6 +25,10 @@ on:
         description: caller workflow file name, used to find its previous run
         required: true
         type: string
+    secrets:
+      PR_GH_TOKEN:
+        description: optional token for beats pr's github api calls
+        required: false
 
 permissions:
   contents: read
@@ -95,6 +99,9 @@ jobs:
       # ── 4. Run beats pr on each, report to the summary ───────────────
       - name: Run beats pr
         if: steps.prs.outputs.count != '0'
+        env:
+          # optional; beats pr sends it when set (raises the github api rate limit)
+          GITHUB_TOKEN: ${{ secrets.PR_GH_TOKEN }}
         run: |
           set -uo pipefail
           flagged=0

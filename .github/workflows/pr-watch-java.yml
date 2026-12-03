@@ -17,6 +17,8 @@ concurrency:
 jobs:
   watch:
     uses: ./.github/workflows/pr-watch.yml
+    secrets:
+      PR_GH_TOKEN: ${{ secrets.PR_GH_TOKEN }}
     with:
       caller: pr-watch-java.yml
       repos: |

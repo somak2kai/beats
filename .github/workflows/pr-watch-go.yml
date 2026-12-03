@@ -17,6 +17,8 @@ concurrency:
 jobs:
   watch:
     uses: ./.github/workflows/pr-watch.yml
+    secrets:
+      PR_GH_TOKEN: ${{ secrets.PR_GH_TOKEN }}
     with:
       caller: pr-watch-go.yml
       repos: |
@@ -27,8 +29,15 @@ jobs:
         etcd-io/etcd
         prometheus/prometheus
         hashicorp/terraform
+        hashicorp/nomad
+        hashicorp/vault
+        hashicorp/consul
         istio/istio
         containerd/containerd
-        # grafana/grafana       # paused: ~60 PRs/day, mostly frontend
+        grafana/grafana
+        grafana/k6
         helm/helm
-        caddyserver/caddy
+        argoproj/argo-cd
+        go-gitea/gitea
+        rancher/rancher
+        traefik/traefik
