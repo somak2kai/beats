@@ -70,12 +70,9 @@ jobs:
             repo="${repo%%#*}"; repo="${repo//[[:space:]]/}"   # allow "# owner/repo" to comment a line out
             [ -z "$repo" ] && continue
             gh pr list -R "$repo" --state open --limit 200 \
-              --search "created:>=${START%%T*}" --json url,createdAt,isDraft,labels \
+              --search "created:>=${START%%T*}" --json url,createdAt \
               | jq -r --arg s "$START" --arg e "$END" \
-                  '.[] | select(.createdAt >= $s and .createdAt < $e)
-                       | select(.isDraft | not)                                              # skip drafts
-                       | select([.labels[].name] | index("do-not-merge/work-in-progress") | not) # skip k8s-style WIP
-                       | .url' >> prs.txt \
+                  '.[] | select(.createdAt >= $s and .createdAt < $e) | .url' >> prs.txt \
               || echo "::warning::could not list PRs for $repo"
           done <<< "$REPOS"
           sort -u prs.txt -o prs.txt
