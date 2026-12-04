@@ -41,3 +41,19 @@ jobs:
         go-gitea/gitea
         rancher/rancher
         traefik/traefik
+        ollama/ollama
+        cli/cli
+        docker/compose
+        gohugoio/hugo
+        cilium/cilium
+        open-telemetry/opentelemetry-collector
+        open-telemetry/opentelemetry-go
+        jaegertracing/jaeger
+        nats-io/nats-server
+        vitessio/vitess
+        pingcap/tidb
+        temporalio/temporal
+        dapr/dapr
+        crossplane/crossplane
+        influxdata/telegraf
+        argoproj/argo-workflows

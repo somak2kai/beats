@@ -34,3 +34,27 @@ jobs:
         apache/cassandra
         apache/pulsar
         apache/hadoop
+        apache/dubbo
+        apache/shardingsphere
+        apache/skywalking
+        apache/rocketmq
+        apache/zookeeper
+        apache/hbase
+        apache/iceberg
+        apache/lucene
+        apache/druid
+        apache/pinot
+        apache/nifi
+        apache/ignite
+        keycloak/keycloak
+        spring-projects/spring-security
+        hibernate/hibernate-orm
+        mockito/mockito
+        trinodb/trino
+        alibaba/nacos
+        jenkinsci/jenkins
+        testcontainers/testcontainers-java
+        eclipse-vertx/vert.x
+        micronaut-projects/micronaut-core
+        google/gson
+        apache/hive
