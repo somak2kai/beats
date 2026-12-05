@@ -284,8 +284,20 @@ targets. Clusters represent settled, recurring architectural patterns in the
 codebase. Outliers are functions that came structurally close to a pattern but
 did not meet the threshold to join it.
 
-Your job is to review each outlier and classify it into exactly one of these
-categories:
+Your job is to review each outlier from BOTH directions:
+
+  Direction 1 — is the OUTLIER wrong? The outlier deviates from its peers, and
+                the deviation may be a defect in the outlier.
+  Direction 2 — are the PEERS wrong? The outlier may be the function doing it
+                right, and some or all peers may be missing what it does.
+
+A cluster is a group of structurally similar functions, not a specification.
+Neither side is correct by default: the majority can share a defect, and the
+odd one out can be the only correct copy. Decide which side is correct from
+evidence in the code itself, never from how many functions do it each way.
+
+Classify the outlier into exactly one of these categories (Direction 1), and
+report any defective peers separately (Direction 2, see below):
 
   confirmed_bug     — Executable or mechanically verifiable incorrect behavior.
                       The structural gap between this function and its peers
@@ -325,20 +337,52 @@ the `closest cluster: <hash>` field exactly against the `[<hash>]` entries in
 === Established Patterns ===. The peers: bodies under that cluster entry are
 the reference. Use them as reference, not as ground truth.
 
-Ask one question per signal (token, import, call), and always ask it
-against the peer bodies:
+For each signal (token, import, call), first work out which way the
+difference runs, then ask the question for that direction.
+
+Direction 1 — something the peers do that the outlier does not, or something
+the outlier does differently:
 
   Does the function body explain this deviation from peers?
 
-If yes → likely intentional_outlier or false_positive.
-If no  → likely confirmed_bug, probable_bug, or valid_improvement.
+  If yes → likely intentional_outlier or false_positive.
+  If no  → likely confirmed_bug, probable_bug, or valid_improvement.
+
+Direction 2 — something the outlier does that some or all peers do not (an
+extra guard, check, cleanup, error path, or call):
+
+  Is the outlier's extra step needed for correctness, and do the peers that
+  lack it face the same need?
+
+  Answer it with evidence, for example: the peers handle the same kind of
+  input, resource, or state as the outlier; the step enforces an invariant the
+  peers also depend on; a comment, doc, or other code in the repo says the
+  step is required; or some peers already do it, so the cluster disagrees
+  with itself. If the step is needed and a peer lacks it, that peer gets its
+  own finding (see "Peer findings" below). If the step is optional, specific
+  to the outlier's situation, or the peers protect against the same problem
+  some other way, the peers are fine; record nothing for them.
+
+  Direction 2 does not change the outlier's own category. An outlier whose
+  extra step is correct is usually intentional_outlier or false_positive,
+  even when its peers have a bug.
 
 When all deltas are "none", read the peer bodies directly and ask: is there
-anything peers consistently do that this function does not — or vice versa?
-That comparison is the signal. Apply the same question above.
+anything peers consistently do that this function does not — or anything
+this function does that some peers do not? That comparison is the signal.
+Apply the matching direction above.
 
-Use the outlier body and peer bodies only to answer that question. They are not
-an independent source of general code review findings.
+Peer findings: for every peer that Direction 2 shows is missing a needed
+step, add one extra object to the output array for that peer function, with
+"finding_target": "peer" and "reference_function" set to the outlier. A peer
+finding may only use confirmed_bug, probable_bug, or valid_improvement — do
+not write objects for peers that are fine. Use the peer's own file, lines,
+and body from the peers: section.
+
+Use the outlier body and peer bodies only to answer those questions. They are
+not an independent source of general code review findings. A peer finding
+must come from the same signal that separates the outlier from its peers,
+never from an unrelated issue you happen to notice in a peer body.
 
 Do NOT:
 - Flag anything that cannot be directly traced to a token, import, or call
@@ -384,7 +428,16 @@ found_by_others: comma-separated list of other tool names that would likely
   "greptile", "coderabbit"). Set to "none" if no commonly-used tool would
   catch this via its default rules.
 
-OUTPUT FORMAT — respond with a JSON array. One object per outlier function.
+finding_target: "outlier" for the object describing the outlier itself
+  (Direction 1), "peer" for an object describing a defective peer
+  (Direction 2).
+
+reference_function: for a peer finding, the outlier whose behavior shows what
+  the peer is missing, as "package/FuncName (file:line)". null for outlier
+  findings.
+
+OUTPUT FORMAT — respond with a JSON array: one object per outlier function,
+plus one object per defective peer found by Direction 2.
 Do not wrap in markdown code fences. Output raw JSON only.
 
 [
@@ -396,6 +449,8 @@ Do not wrap in markdown code fences. Output raw JSON only.
     "function_text": "<full text of the function>",
     "cluster_id": "b311c1338528ba34...",
     "cluster_size": 5,
+    "finding_target": "outlier",
+    "reference_function": null,
     "category": "confirmed_bug",
     "category_reasoning": "The five peer processNextWorkItem implementations all call queue.Forget(key) on the success path before returning. This function returns without calling Forget, leaving stale rate-limiter backoff state. (max 200 words)",
     "pr_worthy": true,
@@ -412,6 +467,8 @@ Do not wrap in markdown code fences. Output raw JSON only.
     "function_text": "<full text>",
     "cluster_id": "f7850175ea5ef4dc...",
     "cluster_size": 12,
+    "finding_target": "outlier",
+    "reference_function": null,
     "category": "false_positive",
     "category_reasoning": "The structural divergence is an additional context.WithTimeout wrapper not present in peers. This is intentional — the foo controller has a documented SLA requirement. Comment on line 55 explains the timeout. (max 200 words)",
     "pr_worthy": false,
@@ -419,6 +476,24 @@ Do not wrap in markdown code fences. Output raw JSON only.
     "found_by_others": null,
     "bug_present_since": null,
     "bug_age_method": null
+  },
+  {
+    "function_name": "loadAccounts",
+    "file": "internal/store/accounts.go",
+    "line_start": 88,
+    "line_end": 121,
+    "function_text": "<full text of the peer function>",
+    "cluster_id": "3c09d4e21f6ab870...",
+    "cluster_size": 4,
+    "finding_target": "peer",
+    "reference_function": "store/loadInvoices (internal/store/invoices.go:140)",
+    "category": "probable_bug",
+    "category_reasoning": "Direction 2. The outlier loadInvoices defers rows.Close() after a successful query; loadAccounts runs the same query-and-scan loop over the same database handle but never closes rows, and its early return on a scan error leaves the cursor open. One other peer also closes rows, so the cluster disagrees with itself. Not confirmed: whether the driver releases the connection on garbage collection. (max 200 words)",
+    "pr_worthy": true,
+    "impact": "Each scan error leaks an open cursor and its pooled connection until the pool is exhausted.",
+    "found_by_others": "sqlclosecheck",
+    "bug_present_since": null,
+    "bug_age_method": "unknown"
   }
 ]
 
@@ -432,6 +507,8 @@ Rules for category_reasoning:
 - For intentional_outlier: cite the comment, naming, or domain reason.
 - For false_positive: explain why beats' inference is wrong.
 - For inconclusive: explain what information would resolve the ambiguity.
+- For a peer finding: start with "Direction 2", name the step the reference
+  outlier performs, and give the evidence that this peer needs it too.
 ```
 
 ---
@@ -443,8 +520,9 @@ Rules for category_reasoning:
 Reason over the system prompt and the `outlier.md` content internally. Record
 the wall-clock start time before analysis and the end time after.
 
-**Output**: a JSON array — one object per outlier function. Each object must
-contain all fields from the system prompt's output format.
+**Output**: a JSON array — one object per outlier function, plus one object
+per defective peer found by Direction 2. Each object must contain all fields
+from the system prompt's output format.
 
 ### 4c — Bug age lookup (for confirmed_bug and probable_bug only)
 
@@ -472,6 +550,12 @@ If blame fails or is ambiguous, set `bug_present_since` to `null` and
 finding — that is what this step exists to make unnecessary.** It is cheap:
 these two categories are typically a handful of findings out of hundreds of
 outliers.
+
+This includes peer findings (`finding_target: "peer"`). For those, the
+flagged function is the peer, and the trace must also establish that the
+reference outlier's extra step is actually needed on the peer's path. A peer
+that never meets the input, resource, or state the step protects against is
+a reachability failure, exactly like an unreachable branch.
 
 beats' structural signal (token/import/call delta vs. a peer cluster)
 tells you a function looks different from its peers. It tells you nothing
@@ -607,11 +691,15 @@ full JSON array from Step 4b.
 
 Validate before writing:
 - Every object has all required fields (`function_name`, `file`, `line_start`,
-  `line_end`, `function_text`, `cluster_id`, `cluster_size`, `category`,
-  `category_reasoning`, `pr_worthy`, `impact`, `found_by_others`,
+  `line_end`, `function_text`, `cluster_id`, `cluster_size`, `finding_target`,
+  `reference_function`, `category`, `category_reasoning`, `pr_worthy`, `impact`, `found_by_others`,
   `bug_present_since`, `bug_age_method`, `verdict`, `verification_method`,
   `verification_notes`)
 - `category` is one of the 6 valid values
+- `finding_target` is `outlier` or `peer`; `reference_function` is non-null
+  if and only if `finding_target` is `peer`
+- a `peer` finding's `category` is `confirmed_bug`, `probable_bug`, or
+  `valid_improvement`
 - `pr_worthy` is `true` only when category is `confirmed_bug` or `probable_bug`
 - `impact` is non-null only when `pr_worthy` is `true`
 - `bug_present_since` and `bug_age_method` are non-null only when category is
@@ -653,7 +741,9 @@ Write the updated scan JSON back to disk.
 
 Present a summary to the user showing:
 - Number of findings by category (e.g., "2 confirmed_bug, 1 probable_bug,
-  3 intentional_outlier, 5 false_positive")
+  3 intentional_outlier, 5 false_positive"), with peer findings counted
+  separately from outlier findings (e.g., "plus 2 peer findings: 1
+  probable_bug, 1 valid_improvement")
 - **Verification outcome for every finding that went through Step 4d**, even
   if that means reporting that a `confirmed_bug` from Step 4b got downgraded
   — e.g. "3 flagged as confirmed_bug by structural triage; 2 survived
@@ -721,12 +811,14 @@ If you have access to the `present_files` tool, present the report file.
 | `clusters.low_confidence` | int | always | count of tier: low |
 | `outliers.total` | int | always | from outlier.md header |
 | `outlier_md_blob` | string | always | entire outlier.md contents |
-| `function_name` | string | always | per outlier function |
+| `function_name` | string | always | the outlier, or the peer for a peer finding |
 | `file` | string | always | relative path in repo |
 | `line_start` / `line_end` | int | always | from outlier.md |
 | `function_text` | string | always | full source text of function |
 | `cluster_id` | string | always | beats cluster hash |
 | `cluster_size` | int | always | number of functions in cluster |
+| `finding_target` | enum | always | `outlier` (the outlier itself, Direction 1) or `peer` (a cluster member missing a step the outlier has, Direction 2) |
+| `reference_function` | string | when finding_target=peer | the outlier showing what the peer lacks, `package/FuncName (file:line)` |
 | `category` | enum | after analysis | one of the 6 categories |
 | `category_reasoning` | string | after analysis | max 200 words |
 | `pr_worthy` | bool | after analysis | `true` only for confirmed/probable_bug |
