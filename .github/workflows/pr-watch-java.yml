@@ -58,3 +58,12 @@ jobs:
         micronaut-projects/micronaut-core
         google/gson
         apache/hive
+        googleapis/java-genai
+        google/adk-java
+        langchain4j/langchain4j
+        quarkiverse/quarkus-langchain4j
+        spring-projects/spring-ai
+        alibaba/spring-ai-alibaba
+        agentscope-ai/agentscope-java
+        modelcontextprotocol/java-sdk
+        deepjavalibrary/djl

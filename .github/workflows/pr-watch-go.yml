@@ -57,3 +57,15 @@ jobs:
         crossplane/crossplane
         influxdata/telegraf
         argoproj/argo-workflows
+        googleapis/go-genai
+        google/adk-go
+        tmc/langchaingo
+        cloudwego/eino
+        modelcontextprotocol/go-sdk
+        mark3labs/mcp-go
+        github/github-mcp-server
+        charmbracelet/crush
+        k8sgpt-ai/k8sgpt
+        kserve/kserve
+        weaviate/weaviate
+        milvus-io/milvus
