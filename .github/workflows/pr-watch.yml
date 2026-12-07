@@ -101,7 +101,7 @@ jobs:
         if: steps.prs.outputs.count != '0'
         env:
           # optional; beats pr sends it when set (raises the github api rate limit)
-          GITHUB_TOKEN: ${{ secrets.PR_GH_TOKEN }}
+          BEATS_GH_TOKEN: ${{ secrets.PR_GH_TOKEN }}
         run: |
           set -uo pipefail
           flagged=0

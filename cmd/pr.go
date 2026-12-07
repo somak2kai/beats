@@ -134,10 +134,8 @@ func parsePrURL(raw string) (owner, name string, number int, err error) {
 // githubGet calls the github api and returns the response body. accept picks
 // the format: json, or a unified diff.
 //
-// TODO: requests are unauthenticated since beats only supports public (oss)
-// repositories. Add token auth to support private repositories and to lift
-// github's unauthenticated rate limit (60 requests per hour per ip). The git
-// fetch in checkoutPr would need the same token for private repositories.
+// Requests are unauthenticated unless BEATS_GH_TOKEN is set, which lifts
+// github's unauthenticated rate limit.
 func githubGet(apiURL, accept string) ([]byte, error) {
 	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
 	if err != nil {
@@ -145,7 +143,7 @@ func githubGet(apiURL, accept string) ([]byte, error) {
 	}
 	req.Header.Set("Accept", accept)
 	// optional: an authenticated request gets a much higher github rate limit use if set up.
-	if token := os.Getenv("GITHUB_TOKEN"); token != "" {
+	if token := os.Getenv("BEATS_GH_TOKEN"); token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
