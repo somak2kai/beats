@@ -29,6 +29,11 @@ func GetFileMetadata(root string) (ds.PkgToFileMeta, error) {
 			if strings.EqualFold(entry.Name(), "vendor") {
 				return filepath.SkipDir
 			}
+			// ignore dot directories (.github, .idea, .mvn, ...)
+			// The root itself may be named "." ( as in customer may execute beats init --repo=.)
+			if path != root && strings.HasPrefix(entry.Name(), ".") {
+				return filepath.SkipDir
+			}
 			// continue
 			return nil
 		}
