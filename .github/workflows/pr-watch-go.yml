@@ -25,6 +25,7 @@ jobs:
         kubernetes/kubernetes
         cockroachdb/cockroach
         golang/go
+        golang/tools
         moby/moby
         etcd-io/etcd
         prometheus/prometheus
