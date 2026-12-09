@@ -90,3 +90,25 @@ func TestIsSkippableJavaFile_RootNameIgnored(t *testing.T) {
 		t.Fatal("file under a root named _repo must not be skipped")
 	}
 }
+
+func TestGetFileMetadata_SkipsDotDirectories(t *testing.T) {
+	// a root whose own name starts with "." must still be scanned.
+	root := filepath.Join(t.TempDir(), ".repo")
+	writeTree(t, root, []string{
+		"main.go",
+		"pkg/a.go",
+		".github/tools/b.go",
+		".idea/c.go",
+		"pkg/.cache/d.go",
+	})
+	got := collectPaths(t, root)
+	want := []string{"main.go", "pkg/a.go"}
+	if len(got) != len(want) {
+		t.Fatalf("files = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("file[%d] = %s, want %s", i, got[i], want[i])
+		}
+	}
+}
